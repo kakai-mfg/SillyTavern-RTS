@@ -2,6 +2,25 @@
     display: grid;
     gap: .6rem;
     padding-block: .5rem;
+    min-width: 0;
+}
+
+.kr-settings > details {
+    border: 1px solid var(--SmartThemeBorderColor, color-mix(in srgb, currentColor 25%, transparent));
+    border-radius: .4rem;
+    min-width: 0;
+}
+
+.kr-settings > details > summary {
+    padding: .6rem .75rem;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.kr-settings .kr-settings-content {
+    display: grid;
+    gap: .6rem;
+    padding: 0 .75rem .75rem;
 }
 
 .kr-settings .kr-settings-grid {
@@ -10,10 +29,18 @@
     gap: .6rem;
 }
 
+.kr-settings .kr-settings-grid.kr-settings-grid-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .kr-settings .kr-field {
     display: grid;
     gap: .2rem;
     min-width: 0;
+}
+
+.kr-settings .kr-settings-grid-pair > .kr-field {
+    align-content: space-between;
 }
 
 .kr-settings .kr-check,
@@ -34,8 +61,9 @@
     width: 100%;
 }
 
-.kr-settings details > :not(summary) {
-    margin-block-start: .5rem;
+.kr-settings .kr-settings-hint {
+    margin: 0;
+    overflow-wrap: anywhere;
 }
 
 .kr-sync-hidden {

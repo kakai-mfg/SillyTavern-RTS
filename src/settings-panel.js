@@ -18,38 +18,60 @@ const panelSelector = '[data-kr-provider]';
 const providerId = isSpeechCpp => isSpeechCpp ? 'speech-cpp' : 'irodori';
 
 export function settingsHtml(isSpeechCpp) {
-    const common = input('provider_endpoint', '接続先 URL', 'type="url" maxlength="300" spellcheck="false"') +
-        check('streaming', 'Real-time Streaming（生成と並行して読み上げ）') +
-        number('volume', 'リアルタイム音量', 0, 2, 0.05);
-    const speed = number('speed', '読み上げ速度', 0.25, 4, 0.05);
-    const seed = input('seed', 'Seed', 'type="number" min="0" step="1"');
-    const synthesis = isSpeechCpp ?
-        select('default_voice', '既定の音声', [['', 'サーバー設定を使う']]) + speed + seed :
-        input('model', 'モデル') +
+    const authentication = isSpeechCpp ? '' :
         input('api_key', 'API キー', 'type="password" autocomplete="off" autocapitalize="off" spellcheck="false"') +
-        '<button class="menu_button" type="button" data-kr-action="clear-key">API キーを消去</button>' +
-        speed +
+        '<button class="menu_button" type="button" data-kr-action="clear-key">API キーを消去</button>';
+    const connection = input('provider_endpoint', '接続先 URL', 'type="url" maxlength="300" spellcheck="false"') +
+        authentication +
+        number('request_timeout_ms', '要求タイムアウト（秒）', 5, 300, 1) +
+        '<div class="kr-actions"><button class="menu_button" type="button" data-kr-action="test">接続テスト</button>' +
+        '<span data-kr-status role="status"></span></div>';
+    const voiceOrModel = isSpeechCpp ?
+        select('default_voice', '既定の音声', [['', 'サーバー設定を使う']]) :
+        input('model', 'モデル');
+    const seed = input('seed', 'Seed', 'type="number" min="0" step="1"');
+    const synthesis = isSpeechCpp ? seed :
         select('latency_preset', '合成プリセット', [['realtime', 'Realtime'], ['balanced', 'Balanced'], ['server', 'Server default'], ['custom', 'Custom']]) +
         '<div class="kr-settings-grid">' +
         number('num_steps', 'ステップ数', 1, 200, 1) +
         select('t_schedule_mode', 'サンプリング', [['sway', 'Sway'], ['linear', 'Linear']]) +
         input('sway_coeff', 'Sway 係数', 'type="number" step="0.1"') +
         seed + '</div>';
-    const reading =
+    const general = check('streaming', 'Real-time Streaming（生成と並行して読み上げ）') +
+        voiceOrModel +
+        '<div class="kr-settings-grid kr-settings-grid-pair">' +
+        number('volume', 'リアルタイム音量', 0, 2, 0.05) +
+        number('speed', '読み上げ速度', 0.25, 4, 0.05) + '</div>' +
+        synthesis +
         '<label class="kr-field"><span>話し方の基本指示</span><textarea class="text_pole" name="caption" rows="2"></textarea></label>' +
-        check('dynamic_emotion_enabled', 'コメントで感情を指定') +
         '<div class="kr-settings-grid">' +
         number('comma_split_min_chars', '読点で区切る最小長（0で無効）', 0, 200, 1) +
-        number('max_chunk_chars', '分割の目安（文字数）', 20, 500, 1) +
-        number('request_timeout_ms', '要求タイムアウト（秒）', 5, 300, 1) +
-        '</div><details><summary>音声に合わせた本文表示</summary>' +
-        check('text_sync_enabled', '本文表示を同期する') +
+        number('max_chunk_chars', '分割の目安（文字数）', 20, 500, 1) + '</div>';
+    const textSync = check('text_sync_enabled', '音声に合わせて本文を表示する') +
         select('text_sync_mode', '表示単位', [['phrase', '短い句'], ['character', '一文字'], ['chunk', '発話ごと']]) +
         number('text_sync_lead_ms', '文字表示の先行時間（ms）', -500, 1000, 25) +
-        check('text_sync_reveal_on_click', 'クリック、Enter または Space で全文を表示') + '</details>';
-    return '<section class="kr-settings" data-kr-provider="' + providerId(isSpeechCpp) + '">' + common +
-        '<div class="kr-actions"><button class="menu_button" type="button" data-kr-action="test">接続テスト</button>' +
-        '<span data-kr-status role="status"></span></div>' + synthesis + reading + '</section>';
+        check('text_sync_reveal_on_click', 'クリック、Enter または Space で全文を表示');
+    const emotion = check('dynamic_emotion_enabled', '本文中の感情タグを使う') +
+        '<p class="kr-settings-hint">本文中に <code>&lt;!--tts-emotion name="..." intensity="..."--&gt;</code> 形式で感情を付与でき、TTSエンジンへ感情表現として反映します。システムプロンプトの変更が必要になります。</p>';
+
+    return `<section class="kr-settings" data-kr-provider="${providerId(isSpeechCpp)}">
+        <details open>
+            <summary>接続設定</summary>
+            <div class="kr-settings-content">${connection}</div>
+        </details>
+        <details open>
+            <summary>一般設定</summary>
+            <div class="kr-settings-content">${general}</div>
+        </details>
+        <details>
+            <summary>音声同期テキスト表示</summary>
+            <div class="kr-settings-content">${textSync}</div>
+        </details>
+        <details>
+            <summary>動的感情タグ</summary>
+            <div class="kr-settings-content">${emotion}</div>
+        </details>
+    </section>`;
 }
 
 const custom = ['num_steps', 't_schedule_mode', 'sway_coeff'];

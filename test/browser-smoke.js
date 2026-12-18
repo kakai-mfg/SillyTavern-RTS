@@ -169,17 +169,60 @@ try {
         document.querySelector('#prefs').innerHTML = provider.settingsHtml;
         return provider.loadSettings(context.extensionSettings.tts[name] ?? { provider_endpoint: endpoint });
     }.toString() + ')(' + JSON.stringify(engineOrigin) + ')';
+    const settingsGroups = `[...document.querySelectorAll('#prefs .kr-settings > details')].map(group =>
+        [group.querySelector('summary').textContent, group.open])`;
+    const connectionFields = `[...document.querySelectorAll('#prefs .kr-settings > details:first-child [name]')]
+        .map(field => field.name)`;
+    const generalLayout = `(() => {
+        const prefs = document.querySelector('#prefs');
+        prefs.style.width = '18rem';
+        const fields = [...prefs.querySelectorAll('.kr-settings > details:nth-child(2) [name]')].slice(0, 4);
+        const [streaming, voice, volume, speed] = fields.map(field => field.getBoundingClientRect());
+        prefs.style.removeProperty('width');
+        return {
+            order: fields.map(field => field.name),
+            sideBySide: volume.top === speed.top && volume.right <= speed.left,
+            rowsInOrder: streaming.bottom <= voice.top && voice.bottom <= volume.top,
+        };
+    })()`;
+    const defaultGroups = [
+        ['接続設定', true],
+        ['一般設定', true],
+        ['音声同期テキスト表示', false],
+        ['動的感情タグ', false],
+    ];
     await evaluate(load);
-    const actionLabelLines = await evaluate('([...document.querySelectorAll(".kr-settings button[data-kr-action]")].map(button => {' +
+    assert.deepEqual(await evaluate(settingsGroups), defaultGroups);
+    assert.deepEqual(await evaluate(connectionFields), ['provider_endpoint', 'api_key', 'request_timeout_ms']);
+    assert.deepEqual(await evaluate(generalLayout), {
+        order: ['streaming', 'model', 'volume', 'speed'], sideBySide: true, rowsInOrder: true,
+    });
+    const actionLabelLines = await evaluate('([...document.querySelectorAll(".kr-settings > details:first-child button[data-kr-action]")].map(button => {' +
         'const label = document.createRange(); label.selectNodeContents(button);' +
         'return [button.textContent, label.getClientRects().length]; }))');
     assert.deepEqual(actionLabelLines, [
-        ['接続テスト', 1],
         ['API キーを消去', 1],
+        ['接続テスト', 1],
     ]);
     await evaluate('(() => { const el = document.querySelector(\'[name="provider_endpoint"]\'); el.value = ' +
-        JSON.stringify(engineOrigin) + '; el.dispatchEvent(new Event("change", {bubbles:true})); testProvider.update({voiceMap:{C:"b"}, text_sync_enabled:true, text_sync_mode:"chunk"}); })()');
-    assert.deepEqual(await evaluate('testProvider.onRefreshClick()'), [{ name: 'b', voice_id: 'b' }]);
+        JSON.stringify(engineOrigin) + '; el.dispatchEvent(new Event("change", {bubbles:true})); testProvider.update({voiceMap:{C:"b"}}); })()');
+    await evaluate(`(() => {
+        const [connection, , sync, emotion] = document.querySelectorAll('#prefs .kr-settings > details');
+        const timeout = connection.querySelector('[name="request_timeout_ms"]');
+        timeout.value = '30';
+        timeout.dispatchEvent(new Event('change', { bubbles: true }));
+        sync.querySelector('summary').click();
+        sync.querySelector('[name="text_sync_enabled"]').click();
+        const mode = sync.querySelector('[name="text_sync_mode"]');
+        mode.value = 'chunk';
+        mode.dispatchEvent(new Event('change', { bubbles: true }));
+        emotion.querySelector('summary').click();
+        emotion.querySelector('[name="dynamic_emotion_enabled"]').click();
+    })()`);
+    assert.deepEqual(await evaluate(settingsGroups), defaultGroups.map(([title]) => [title, true]));
+    await evaluate(`document.querySelector('.kr-settings > details:first-child [data-kr-action="test"]').click()`);
+    await until(() => evaluate(`document.querySelector('[data-kr-status]').textContent === '接続成功。音声 1 件。'`), 'connection test status');
+    assert.deepEqual(await evaluate('testProvider.voices'), [{ name: 'b', voice_id: 'b' }]);
     assert.equal(await evaluate('document.querySelector(\'[name="api_key"]\').type'), 'password');
     await command('Page.enable');
     const loaded = new Promise(resolve => notifications.set('Page.loadEventFired', resolve));
@@ -189,7 +232,11 @@ try {
     assert.deepEqual(await evaluate('[...testHost.registry.keys()]'), providers);
     await evaluate(load);
     assert.equal(await evaluate('testProvider.settings.provider_endpoint'), engineOrigin);
+    assert.equal(await evaluate('testProvider.settings.request_timeout_ms'), 30000);
     assert.equal(await evaluate('testProvider.settings.voiceMap.C'), 'b');
+    assert.equal(await evaluate(`document.querySelector('[name="text_sync_enabled"]').checked`), true);
+    assert.equal(await evaluate(`document.querySelector('[name="text_sync_mode"]').value`), 'chunk');
+    assert.equal(await evaluate(`document.querySelector('[name="dynamic_emotion_enabled"]').checked`), true);
     assert.equal(await evaluate('document.querySelector("#tts_provider").value'), 'Irodori TTS (Streaming)');
     await evaluate('testProvider.update({provider_endpoint: ' + JSON.stringify(engineOrigin + '/denied') + '})');
     assert.match(await evaluate('testProvider.checkReady().catch(error => error.message)'), /CORS/);
@@ -244,6 +291,11 @@ try {
         menu.dispatchEvent(new Event('change', { bubbles: true }));
     })()`);
     await evaluate(load);
+    assert.deepEqual(await evaluate(settingsGroups), defaultGroups);
+    assert.deepEqual(await evaluate(connectionFields), ['provider_endpoint', 'request_timeout_ms']);
+    assert.deepEqual(await evaluate(generalLayout), {
+        order: ['streaming', 'default_voice', 'volume', 'speed'], sideBySide: true, rowsInOrder: true,
+    });
     assert.equal(await evaluate('document.querySelector("#tts_provider").value'), 'speech.cpp (Streaming)');
     assert.equal(await evaluate('document.querySelector(\'[name="speed"]\').disabled'), true);
     assert.equal(await evaluate('document.querySelector(\'[name="api_key"]\')'), null);
