@@ -20,7 +20,7 @@ function speak(m, text = '試験。', type = 'normal') {
 test('A01 登録と購読は一度だけ。対象外の生成は通信しない', async t => {
     const m = await fixture(t);
     assert.equal(installProviders(m.host, m.environment), m.app);
-    assert.deepEqual(m.registrations, [irodoriName]);
+    assert.deepEqual(m.registrations, [irodoriName, 'speech.cpp (Streaming)']);
     assert.equal(m.bus.listenerCount(events.GENERATION_STARTED), 1);
     m.host.settings.tts.currentProvider = 'Other';
     await speak(m);

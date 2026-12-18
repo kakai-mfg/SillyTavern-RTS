@@ -49,7 +49,7 @@ async function display(t, settings = {}) {
         text: () => body.overlay?.children[0]?.textContent });
 }
 
-test('C01 表示同期は Irodori の生成中だけ。各モードの表示単位を守る', async t => {
+test('C01 Irodori の生成中に各モードの表示単位を守る', async t => {
     for (const mode of ['character', 'phrase', 'chunk']) {
         const m = await display(t, { text_sync_mode: mode });
         const initial = 'か\u3099👨‍👩‍👧‍👦';

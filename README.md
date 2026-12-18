@@ -8,7 +8,7 @@ SillyTavernのTTS機能はLLMからの回答が完了した後に音声が生成
 | TTSエンジン | 特徴 |
 |---|---|
 | [Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server) | Irodori-TTSモデルを使用した高品質なOpenAI互換TTS APIエンジン |
-| [speech.cpp](https://github.com/nyosegawa/speech.cpp)(対応予定) | 音声合成や文字起こし、VADを実行できるggmlベースのC++製TTSエンジン |
+| [speech.cpp](https://github.com/nyosegawa/speech.cpp) | 音声合成や文字起こし、VADを実行できるggmlベースのC++製TTSエンジン |
 | [irodori-cpu](https://github.com/nyosegawa/irodori-cpu)(対応予定) | GPUやPythonを使わずにIrodori-TTS v5を動作させる高速C++ランタイム |
 
 ## Features
@@ -25,7 +25,7 @@ SillyTavernのTTS機能はLLMからの回答が完了した後に音声が生成
 * `neutral`〜`tender` まで10種類の感情に対応し、リアルタイムストリーミングの他、通常のナレートや再読み上げでも利用できます。
 
 ## How to use
-### 拡張機能のインストール
+### 1. 拡張機能のインストール
 
 1. SillyTavernのGUIより、**拡張機能** → **拡張機能のインストール** メニューに移動
 2. 次のURLを入力してインストール(Branch／Tag欄は空欄)
@@ -33,9 +33,14 @@ SillyTavernのTTS機能はLLMからの回答が完了した後に音声が生成
     https://github.com/kakai-mfg/SillyTavern-RTS.git
     ```
 
-### TTSエンジンの用意
+### 2. TTSエンジンの用意
+使用するエンジンに応じて、次の手順を参照してください。
 
-- Irodori-TTSを使用する場合は、[Irodori-TTS-Server.md](docs/Irodori-TTS-Server.md)に記載されたセットアップ手順に従ってください。
+| TTSエンジン | 特徴 |
+|---|---|
+| Irodori-TTS-Server | [Irodori-TTS-Server.md](docs/Irodori-TTS-Server.md) |
+| speech.cpp | [speech.cpp.md](docs/speech.cpp.md) |
+| irodori-cpu | 対応予定 |
 
 > [!TIP]
 > 低レイテンシで合成するにはGPUを推奨します。CPUでも推論できますが、再生速度に合成が追いつかない場合があります。
@@ -49,7 +54,8 @@ SillyTavern-RTS/
 ├── README.md                    本ファイル
 ├── style.css                    音声同期テキストOverlayのスタイル
 ├── docs/
-│   └── Irodori-TTS-Server.md    Irodori-TTS-Serverのセットアップ
+│   ├── Irodori-TTS-Server.md    Irodori-TTS-Serverのセットアップ
+│   └── speech.cpp.md            speech.cppのセットアップ
 ├── src/                         ソースコード
 └── test/                        Node.jsテストスイート
 ```

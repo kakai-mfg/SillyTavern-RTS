@@ -76,6 +76,10 @@ const engine = createServer(async (req, res) => {
         res.writeHead(200, { 'Content-Type': 'audio/wav' }).end(Buffer.from(pcm(...Array(4800).fill(20))));
     } else if (url.pathname === '/v1/audio/voices') {
         res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"data":[{"id":"b"}]}');
+    } else if (url.pathname === '/v1/models') {
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ data: [{
+            id: 'speech-model', speech: { task: 'synthesis', voices: [{ name: 'sample' }], options: [] },
+        }] }));
     } else res.writeHead(404).end();
 });
 
@@ -155,7 +159,8 @@ try {
         ws.addEventListener('error', reject, { once: true });
     });
     await until(() => evaluate('window.testHost?.registry.has("Irodori TTS (Streaming)")'), 'Irodori registration');
-    assert.deepEqual(await evaluate('[...testHost.registry.keys()]'), ['Irodori TTS (Streaming)']);
+    const providers = ['Irodori TTS (Streaming)', 'speech.cpp (Streaming)'];
+    assert.deepEqual(await evaluate('[...testHost.registry.keys()]'), providers);
     assert.equal(await evaluate('testHost.subscribers.GENERATION_STARTED.size'), 1);
     const load = '(' + function (endpoint) {
         const { registry, context } = testHost;
@@ -181,7 +186,7 @@ try {
     await command('Page.reload');
     await loaded;
     await until(() => evaluate('window.testHost?.registry.has("Irodori TTS (Streaming)")'), 'Irodori registration after reload');
-    assert.deepEqual(await evaluate('[...testHost.registry.keys()]'), ['Irodori TTS (Streaming)']);
+    assert.deepEqual(await evaluate('[...testHost.registry.keys()]'), providers);
     await evaluate(load);
     assert.equal(await evaluate('testProvider.settings.provider_endpoint'), engineOrigin);
     assert.equal(await evaluate('testProvider.settings.voiceMap.C'), 'b');
@@ -233,11 +238,32 @@ try {
     assert.equal(await evaluate('window.stoppedAudio'), stopped + 1);
     assert.equal(await evaluate('!!document.querySelector(".kr-sync")'), false);
     assert.equal(await evaluate('getComputedStyle(document.querySelector(".mes_text")).display'), 'block');
+    await evaluate(`(() => {
+        const menu = document.querySelector('#tts_provider');
+        menu.value = testHost.context.extensionSettings.tts.currentProvider = 'speech.cpp (Streaming)';
+        menu.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await evaluate(load);
+    assert.equal(await evaluate('document.querySelector("#tts_provider").value'), 'speech.cpp (Streaming)');
+    assert.equal(await evaluate('document.querySelector(\'[name="speed"]\').disabled'), true);
+    assert.equal(await evaluate('document.querySelector(\'[name="api_key"]\')'), null);
+    await evaluate(`(() => {
+        const field = document.querySelector('[name="default_voice"]');
+        field.value = 'sample';
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    assert.equal(await evaluate('testProvider.settings.default_voice'), 'sample');
+    await evaluate('testProvider.update({text_sync_enabled:true, text_sync_mode:"chunk"}); testHost.context.chat = [];');
+    await evaluate(exercise);
+    await until(() => evaluate('document.querySelector(".kr-sync")?.textContent === "最初の文。"'), 'speech.cpp synchronized text');
+    assert.deepEqual(requests.at(-1), { model: 'speech-model', input: '最初の文。', voice: 'sample', response_format: 'wav' });
+    await evaluate('testHost.context.eventSource.emit("GENERATION_ENDED")');
+    await until(() => evaluate('!document.querySelector(".kr-sync")'), 'speech.cpp display restored');
     const entry = JSON.stringify(moduleRoot + manifest.js);
     await evaluate('import(' + entry + ').then(module => module.onDisable())');
     assert.deepEqual(await evaluate('[testHost.registry.size, testHost.subscribers.GENERATION_STARTED.size]'), [0, 0]);
     await evaluate('import(' + entry + ').then(module => { module.onActivate(); module.onActivate(); })');
-    assert.deepEqual(await evaluate('[testHost.registry.size, testHost.subscribers.GENERATION_STARTED.size]'), [1, 1]);
+    assert.deepEqual(await evaluate('[testHost.registry.size, testHost.subscribers.GENERATION_STARTED.size]'), [2, 1]);
     console.log('Chrome smoke OK: registration, settings reload, CORS recovery, autoplay, gain, playback and abort');
 } finally {
     ws?.close();

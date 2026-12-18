@@ -1,8 +1,8 @@
-import { assignedVoice, cleanSettings, providerName } from './settings.js';
+import { assignedVoice, cleanSettings, providerName, speechCppName } from './settings.js';
 import { SpeechText } from './text.js';
 import { TextSync } from './text-sync.js';
 import { bindSettings, paintSettings, settingsHtml } from './settings-panel.js';
-import { getVoices, speakIrodori } from './transports.js';
+import { getSpeechCppModel, getVoices, speakIrodori, speakSpeechCpp } from './transports.js';
 import { TtsError, wavResponse } from './wav.js';
 
 const installs = new WeakMap();
@@ -54,10 +54,13 @@ class Realtime {
         try {
             // In a group reply, the next voice waits for the preceding message to finish playing.
             if (this.preceding) await this.preceding;
-            while (this.fragments.length && !this.controller.signal.aborted) {
+            const { signal } = this.controller;
+            while (this.fragments.length && !signal.aborted) {
+                this.speak ??= await this.provider.synthesizer(this.settings, this.voice, signal);
+                signal.throwIfAborted();
                 const next = this.fragments.shift();
-                const file = await speakIrodori(this.app.env, this.settings, this.voice, next, true, this.controller.signal);
-                if (this.controller.signal.aborted) return;
+                const file = await this.speak(next, true);
+                if (signal.aborted) return;
                 this.queueAudio(file, next.input);
             }
         } catch (error) {
@@ -74,7 +77,7 @@ class Realtime {
     }
 
     markOutput() {
-        this.app.lastOutput = this.app.env.clock.now();
+        this.provider.lastOutput = this.app.env.clock.now();
     }
 
     async play() {
@@ -134,43 +137,47 @@ class Realtime {
 }
 
 class Provider {
-    name = providerName;
     operations = new Set();
     voices = [];
+    lastOutput = -Infinity;
 
-    constructor(app) {
+    constructor(app, name) {
+        app.provider?.dispose();
         this.app = app;
-        this.settings = cleanSettings(app.host.settings.tts?.[this.name]);
+        this.name = name;
+        this.isSpeechCpp = name === speechCppName;
+        this.settings = cleanSettings(app.host.settings.tts?.[name], name);
         app.instances.add(this);
         app.provider = this;
     }
 
-    get settingsHtml() { return settingsHtml(); }
+    get settingsHtml() { return settingsHtml(this.isSpeechCpp); }
 
     get hasKey() { return Boolean(this.key); }
 
     get key() {
+        if (this.isSpeechCpp) return '';
         const key = this.app.host.settings.irodoriTtsStreaming?.api_key;
         return typeof key === 'string' ? key.trim() : '';
     }
 
     snapshot() {
-        return { ...cleanSettings(this.settings), api_key: this.key };
+        return { ...cleanSettings(this.settings, this.name), api_key: this.key, speechModel: this.speechModel };
     }
 
     async loadSettings(saved) {
         if (this.disposed) return;
         const host = this.app.host;
         const prior = host.settings.tts?.[this.name];
-        const oldKey = saved?.api_key ?? prior?.api_key;
-        this.settings = cleanSettings({ ...prior, ...saved });
+        const oldKey = this.isSpeechCpp ? undefined : saved?.api_key ?? prior?.api_key;
+        this.applySettings({ ...prior, ...saved });
         if (typeof oldKey === 'string' && host.settings.irodoriTtsStreaming?.api_key === undefined) {
             this.persistKey(oldKey);
         }
         this.publish();
         paintSettings(this.app.env.document, this);
         host.reflectProviderSelection?.(this.name);
-        if (prior?.api_key !== undefined || saved?.api_key !== undefined) host.save();
+        if (!this.isSpeechCpp && (prior?.api_key !== undefined || saved?.api_key !== undefined)) host.save();
         try { await this.onRefreshClick(); }
         catch { /* checkReady and manual refresh can report a failure. */ }
         finally {
@@ -190,8 +197,8 @@ class Provider {
 
     update(changes) {
         if (this.disposed) return;
-        Object.assign(this.settings, cleanSettings({ ...this.settings, ...changes }));
-        if (Object.hasOwn(changes, 'api_key')) this.persistKey(changes.api_key);
+        this.applySettings({ ...this.settings, ...changes });
+        if (!this.isSpeechCpp && Object.hasOwn(changes, 'api_key')) this.persistKey(changes.api_key);
         this.publish();
         if (changes.text_sync_enabled === false) {
             for (const session of this.app.sessions) {
@@ -199,6 +206,18 @@ class Provider {
             }
         }
         this.app.host.save();
+    }
+
+    applySettings(input) {
+        const settings = cleanSettings(input, this.name);
+        if (settings.provider_endpoint !== this.settings.provider_endpoint) {
+            this.listing?.controller.abort(cancelled());
+            this.listing = null;
+            this.speechModel = undefined;
+            this.voices = [];
+        }
+        // SillyTavern updates voice assignments through this settings object.
+        Object.assign(this.settings, settings);
     }
 
     async fetchTtsVoiceObjects() { return this.refresh(); }
@@ -215,10 +234,14 @@ class Provider {
         const listing = { controller, endpoint: settings.provider_endpoint, key: settings.api_key, duration: settings.request_timeout_ms };
         this.listing = listing;
         listing.promise = (async () => {
-            const voices = await getVoices(this.app.env, settings, controller.signal);
+            const { env } = this.app;
+            const { signal } = controller;
+            const model = this.isSpeechCpp ? await getSpeechCppModel(env, settings, signal) : undefined;
+            const voices = model?.voices ?? await getVoices(env, settings, signal);
             controller.signal.throwIfAborted();
+            this.speechModel = model;
             this.voices = voices;
-            paintSettings(this.app.env.document, this);
+            paintSettings(env.document, this);
             return this.voices;
         })().finally(() => {
             if (this.listing === listing) this.listing = null;
@@ -234,11 +257,25 @@ class Provider {
 
     async generateTts(text, voiceId) {
         if (this.disposed) throw cancelled();
-        const { sessions, lastOutput, env } = this.app;
-        if (sessions.size || env.clock.now() - lastOutput < 8000) {
+        const { sessions, env } = this.app;
+        if (sessions.size || env.clock.now() - this.lastOutput < 8000) {
             return wavResponse([]);
         }
         return this.full(text, voiceId);
+    }
+
+    async synthesizer(settings, voiceId, signal) {
+        const { env } = this.app;
+        if (!this.isSpeechCpp) {
+            return (fragment, realtime) => speakIrodori(env, settings, voiceId, fragment, realtime, signal);
+        }
+        const model = settings.speechModel ?? await getSpeechCppModel(env, settings, signal);
+        const voice = voiceId || settings.default_voice || model.defaultVoice;
+        if (!voice) throw new TtsError('speech.cpp の既定の音声を選ぶか、キャラクターに音声を割り当ててください。');
+        if (!model.voices.some(entry => entry.voice_id === voice)) {
+            throw new TtsError('指定した音声が speech.cpp の音声一覧にありません。音声を選び直してください。');
+        }
+        return fragment => speakSpeechCpp(env, settings, voice, fragment, model, signal);
     }
 
     async full(text, voiceId, preview = false) {
@@ -254,8 +291,9 @@ class Provider {
             const speech = new SpeechText(settings, false, fragment => fragments.push(fragment));
             speech.accept(text);
             speech.end();
-            for (const fragment of fragments) {
-                files.push(await speakIrodori(env, settings, voiceId, fragment, false, controller.signal));
+            if (fragments.length) {
+                const speak = await this.synthesizer(settings, voiceId, controller.signal);
+                for (const fragment of fragments) files.push(await speak(fragment, false));
             }
             controller.signal.throwIfAborted();
             const response = wavResponse(files);
@@ -294,7 +332,7 @@ class Provider {
 
 export function installProviders(host, env) {
     if (installs.has(host)) return installs.get(host);
-    const app = { host, env, provider: null, instances: new Set(), lastOutput: -Infinity, session: null, sessions: new Set() };
+    const app = { host, env, provider: null, instances: new Set(), session: null, sessions: new Set() };
     app.cancelRealtime = provider => {
         for (const session of app.sessions) {
             if (!provider || session.provider === provider) session.cancel();
@@ -304,7 +342,7 @@ export function installProviders(host, env) {
     const isSilentGeneration = type => type === 'quiet' || type === 'impersonate';
     const removeSettings = bindSettings(env.document, () => app.provider);
     const removeSelection = host.observeSelection?.(name => {
-        if (name !== providerName) app.cancelRealtime();
+        if (app.provider && name !== app.provider.name) app.provider.dispose();
     });
     const events = {
         GROUP_WRAPPER_STARTED({ type } = {}) {
@@ -319,13 +357,14 @@ export function installProviders(host, env) {
             if (dryRun || options?.dryRun || isSilentGeneration(type)) return;
             const tts = host.settings.tts;
             const provider = app.provider;
-            const eligible = tts?.enabled && tts.currentProvider === providerName && provider?.settings.streaming;
+            const eligible = tts?.enabled && provider?.name === tts.currentProvider && provider?.settings.streaming;
             const previous = eligible && groupRound ? [...app.sessions].at(-1) : undefined;
             const preceding = previous?.inputEnded ? previous.finished : undefined;
             if (!preceding) app.cancelRealtime();
             if (!eligible) return;
             const settings = provider.snapshot();
-            const voice = assignedVoice(settings.voiceMap, host.speaker(type, options), host.normalizeName);
+            const voice = assignedVoice(settings.voiceMap, host.speaker(type, options), host.normalizeName, provider.isSpeechCpp);
+            if (voice === 'disabled') return;
             let generation;
             if (settings.text_sync_enabled) {
                 try { generation = host.generation?.(type, options); }
@@ -336,7 +375,7 @@ export function installProviders(host, env) {
         STREAM_TOKEN_RECEIVED(text) {
             const session = app.session;
             if (!session) return;
-            if (!host.settings.tts?.enabled || host.settings.tts.currentProvider !== providerName) app.cancelRealtime();
+            if (!host.settings.tts?.enabled || host.settings.tts.currentProvider !== session.provider.name) app.cancelRealtime();
             else session.accept(text);
         },
         GENERATION_ENDED() { app.session?.end(); },
@@ -359,11 +398,13 @@ export function installProviders(host, env) {
         }
         app.cancelRealtime();
         for (const provider of app.instances) provider.dispose();
-        host.unregister?.(providerName);
+        for (const name of [providerName, speechCppName]) host.unregister?.(name);
         installs.delete(host);
     };
     installs.set(host, app);
-    host.register(providerName, class extends Provider { constructor() { super(app); } });
+    for (const name of [providerName, speechCppName]) {
+        host.register(name, class extends Provider { constructor() { super(app, name); } });
+    }
     for (const [name, handler] of Object.entries(events)) {
         if (host.events[name]) host.bus.on(host.events[name], handler);
     }

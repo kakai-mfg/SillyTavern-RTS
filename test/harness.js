@@ -94,7 +94,7 @@ export async function setup(install, { settings = {}, loaded = true } = {}) {
     if (loaded) await provider.loadSettings({ voiceMap: { C: 'b' }, ...settings });
     requests.length = 0;
     return {
-        app, host, environment, provider, clock, bus, registrations, requests, played, errors,
+        app, host, environment, provider, clock, bus, registry, registrations, requests, played, errors,
         start: (type = 'normal', options = {}, dry = false) => bus.emit(events.GENERATION_STARTED, type, options, dry),
         token: value => bus.emit(events.STREAM_TOKEN_RECEIVED, value),
         end: () => bus.emit(events.GENERATION_ENDED), stop: () => bus.emit(events.GENERATION_STOPPED),

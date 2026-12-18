@@ -1,14 +1,19 @@
 export const providerName = 'Irodori TTS (Streaming)';
+export const speechCppName = 'speech.cpp (Streaming)';
 
-const defaults = {
+const commonDefaults = {
     streaming: true, volume: 1, voiceMap: {},
-    provider_endpoint: 'http://127.0.0.1:8088', model: 'irodori-tts',
-    speed: 1, latency_preset: 'realtime', num_steps: 6, t_schedule_mode: 'sway',
-    sway_coeff: -1, seed: '', caption: '', dynamic_emotion_enabled: false,
+    speed: 1, seed: '', caption: '', dynamic_emotion_enabled: false,
     comma_split_min_chars: 0, max_chunk_chars: 120, request_timeout_ms: 120000,
     text_sync_enabled: false, text_sync_mode: 'phrase', text_sync_lead_ms: 100,
     text_sync_reveal_on_click: true,
 };
+
+const irodoriDefaults = {
+    ...commonDefaults, provider_endpoint: 'http://127.0.0.1:8088', model: 'irodori-tts',
+    latency_preset: 'realtime', num_steps: 6, t_schedule_mode: 'sway', sway_coeff: -1,
+};
+const speechCppDefaults = { ...commonDefaults, provider_endpoint: 'http://127.0.0.1:8080', default_voice: '' };
 
 const ranges = {
     volume: [0, 2], speed: [0.25, 4], num_steps: [1, 200, true],
@@ -25,7 +30,8 @@ function number(value) {
     return NaN;
 }
 
-export function cleanSettings(input) {
+export function cleanSettings(input, name = providerName) {
+    const defaults = name === speechCppName ? speechCppDefaults : irodoriDefaults;
     const output = {};
     for (const [key, fallback] of Object.entries(defaults)) {
         const value = input?.[key];
@@ -48,11 +54,12 @@ export function cleanSettings(input) {
         }
     }
     output.provider_endpoint = output.provider_endpoint.trim().slice(0, 300);
-    output.model = output.model.trim() || 'irodori-tts';
+    if (name === speechCppName) output.default_voice = output.default_voice.trim();
+    else output.model = output.model.trim() || defaults.model;
     return output;
 }
 
-export function assignedVoice(map, speaker, normalize = name => name) {
+export function assignedVoice(map, speaker, normalize = name => name, respectDisabled = false) {
     if (typeof map === 'string') {
         map = Object.fromEntries(map.split(',').map(entry => {
             const separator = entry.indexOf(':');
@@ -62,6 +69,7 @@ export function assignedVoice(map, speaker, normalize = name => name) {
     if (!speaker) return null;
     const key = Object.keys(map).find(name => normalize(name) === normalize(speaker));
     const direct = key === undefined ? null : map[key];
+    if (respectDisabled && direct === 'disabled') return direct;
     const fallback = '[Default Voice]';
     const voice = direct === fallback && Object.hasOwn(map, fallback) ? map[fallback] : direct;
     return typeof voice === 'string' && voice.trim() && voice !== 'disabled' && voice !== fallback ? voice : null;
