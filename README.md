@@ -49,13 +49,15 @@ SillyTavernのTTS機能はLLMからの回答が完了した後に音声が生成
 
 ```text
 SillyTavern-RTS/
-├── index.js                     Provider登録とSillyTavernイベントの統合
-├── manifest.json                拡張機能のメタデータ
 ├── README.md                    本ファイル
-├── style.css                    音声同期テキストOverlayのスタイル
+├── LICENSE                      ライセンス
+├── index.js                     拡張機能の起動と停止処理
+├── manifest.json                拡張機能のメタデータ
+├── package.json                 モジュール形式とテストコマンドの定義
+├── style.css                    音声同期テキスト表示及び設定画面のスタイル
 ├── docs/
 │   ├── Irodori-TTS-Server.md    Irodori-TTS-Serverのセットアップ
 │   └── speech.cpp.md            speech.cppのセットアップ
 ├── src/                         ソースコード
-└── test/                        Node.jsテストスイート
+└── test/                        Node.jsやChromiumのテスト
 ```
