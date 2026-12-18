@@ -1,0 +1,17 @@
+{
+  "display_name": "SillyTavern-RTS",
+  "loading_order": 50,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "kakai-mfg",
+  "homePage": "https://github.com/kakai-mfg/SillyTavern-RTS",
+  "version": "0.1.0",
+  "minimum_client_version": "1.19.1",
+  "hooks": {
+    "activate": "onActivate",
+    "disable": "onDisable"
+  },
+  "description": "A SillyTavern extension that connects to a TTS tool and converts output into speech in real time."
+}

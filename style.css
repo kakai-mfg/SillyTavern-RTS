@@ -1,0 +1,62 @@
+.kr-settings {
+    display: grid;
+    gap: .6rem;
+    padding-block: .5rem;
+}
+
+.kr-settings .kr-settings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+    gap: .6rem;
+}
+
+.kr-settings .kr-field {
+    display: grid;
+    gap: .2rem;
+    min-width: 0;
+}
+
+.kr-settings .kr-check,
+.kr-settings .kr-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+}
+
+.kr-settings button[data-kr-action] {
+    width: max-content;
+    white-space: nowrap;
+}
+
+.kr-settings .kr-field :is(input, textarea, select) {
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.kr-settings details > :not(summary) {
+    margin-block-start: .5rem;
+}
+
+.kr-sync-hidden {
+    display: none !important;
+}
+
+.kr-sync {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.kr-sync[role="button"] {
+    cursor: pointer;
+}
+
+.kr-sync:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: .2em;
+}
+
+.kr-sync-cursor::after {
+    content: "▍";
+    opacity: .65;
+}
